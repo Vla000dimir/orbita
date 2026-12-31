@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ОРБИТА · Чат</title>
+<style>
+  :root{
+    --bg:#0b0e1a; --bg2:#131a2e; --card:#171e33; --card2:#1e2743;
+    --text:#e8ecf8; --muted:#8a93b2; --accent:#4fc3f7; --accent2:#7c8cff;
+    --ok:#5ad48a; --bad:#f26d7d; --line:#2a3352;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"PT Sans",Arial,sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(1px 1px at 20% 30%, #fff8 50%, transparent 51%),
+      radial-gradient(1px 1px at 70% 15%, #fff7 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 85% 60%, #fff6 50%, transparent 51%),
+      radial-gradient(1px 1px at 40% 75%, #fff7 50%, transparent 51%),
+      radial-gradient(1px 1px at 10% 85%, #fff6 50%, transparent 51%),
+      linear-gradient(180deg,#0b0e1a 0%,#131a2e 100%);
+    background-attachment:fixed;
+    font-size:16px;line-height:1.5;
+  }
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 16px;border-bottom:1px solid var(--line);
+    position:sticky;top:0;background:rgba(11,14,26,.92);backdrop-filter:blur(6px);z-index:5;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:bold;font-size:20px;letter-spacing:.06em}
+  .brand svg{flex:none}
+  .status{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:7px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#555;flex:none}
+  .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .dot.bad{background:var(--bad)}
+  main{max-width:640px;margin:0 auto;padding:18px 16px 90px}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:20px;margin-top:16px;
+  }
+  h1{font-size:22px;margin-bottom:14px;color:#dfe6ff}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+  input[type=text]{
+    width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);
+    background:var(--bg2);color:var(--text);font-size:16px;outline:none;
+  }
+  input[type=text]:focus{border-color:var(--accent)}
+  button{
+    width:100%;margin-top:14px;padding:13px;border:0;border-radius:10px;
+    background:linear-gradient(90deg,#2f7ef0,#7c8cff);color:#fff;font-size:16px;
+    font-family:inherit;font-weight:bold;cursor:pointer;transition:filter .15s;
+  }
+  button:hover{filter:brightness(1.1)}
+  button:active{filter:brightness(.92)}
+  button.mini{
+    width:auto;margin:0;padding:7px 12px;font-size:13px;font-weight:normal;border-radius:8px;
+    background:var(--card2);border:1px solid var(--line);
+  }
+  .divider{
+    display:flex;align-items:center;gap:10px;color:var(--muted);
+    font-size:13px;margin:16px 0 0;
+  }
+  .divider::before,.divider::after{content:"";height:1px;background:var(--line);flex:1}
+  .hint{font-size:13px;color:var(--muted);margin-top:14px}
+  .msg{font-size:14px;margin-top:4px;min-height:20px}
+  .msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)}
+  .chat-head{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    font-size:14px;color:var(--muted);margin-bottom:12px;flex-wrap:wrap;
+  }
+  .chat-head b{color:var(--accent)}
+  #msgs{display:flex;flex-direction:column;gap:8px;min-height:40vh}
+  .bubble{
+    max-width:82%;padding:9px 13px;border-radius:14px;background:var(--card2);
+    border:1px solid var(--line);align-self:flex-start;overflow-wrap:break-word;
+  }
+  .bubble.own{align-self:flex-end;background:#24406b;border-color:#31508a}
+  .bubble .who{font-size:12px;color:var(--accent);margin-bottom:2px;font-weight:bold}
+  .bubble.own .who{color:#9fd0ff}
+  .bubble .time{font-size:11px;color:var(--muted);margin-top:3px}
+  form#sendForm{
+    position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;
+    display:flex;gap:8px;padding:10px 12px;background:rgba(11,14,26,.95);
+    border-top:1px solid var(--line);
+  }
+  form#sendForm input{
+    flex:1;margin:0;padding:12px 14px;border-radius:10px;border:1px solid var(--line);
+    background:var(--bg2);color:var(--text);font-size:16px;outline:none;
+  }
+  form#sendForm button{width:auto;margin:0;padding:12px 18px}
+  #toast{
+    position:fixed;bottom:78px;left:50%;transform:translateX(-50%);
+    background:#3a2030;border:1px solid var(--bad);color:#ffd9de;
+    padding:9px 16px;border-radius:10px;font-size:14px;z-index:9;white-space:nowrap;
+  }
+  .code-big{font-size:22px;color:var(--accent);font-weight:bold;letter-spacing:.04em;user-select:all}
+  .focused{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+      <circle cx="13" cy="13" r="5" fill="none" stroke="#4fc3f7" stroke-width="1.6"/>
+      <ellipse cx="13" cy="13" rx="11" ry="4.2" fill="none" stroke="#7c8cff" stroke-width="1.4" transform="rotate(-18 13 13)"/>
+      <circle cx="21.5" cy="10" r="1.4" fill="#4fc3f7"/>
+    </svg>
+    ОРБИТА
+  </div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">…</span></div>
+</header>
+
+<main>
+  <section id="join" class="card">
+    <h1>Вход в эфир</h1>
+    <label for="nick">Твоё имя</label>
+    <input type="text" id="nick" maxlength="24" autocomplete="off">
+
+    <button id="createBtn">Создать эфир</button>
+
+    <div class="divider">или</div>
+
+    <label for="code">Код эфира (число от друга)</label>
+    <input type="text" id="code" inputmode="numeric" autocomplete="off">
+    <button id="joinBtn" style="background:var(--card2);border:1px solid var(--line);font-weight:normal">Войти по коду</button>
+
+    <p class="hint">Создай эфир, отправь другу код или ссылку — и переписывайтесь.
+    Эфир видят только те, у кого есть код. Личные данные и пароли в эфир не пиши.</p>
+    <p class="msg" id="joinMsg"></p>
+  </section>
+
+  <section id="chat" hidden>
+    <div class="chat-head">
+      <span>Эфир <b id="chatCode"></b></span>
+      <button type="button" class="mini" id="copyBtn">Скопировать ссылку</button>
+    </div>
+    <div id="msgs"></div>
+    <form id="sendForm">
+      <input type="text" id="text" maxlength="500" autocomplete="off" placeholder="Сообщение…">
+      <button type="submit" aria-label="Отправить">Отправить</button>
+    </form>
+  </section>
+</main>
+
+<div id="toast" hidden></div>
+
+<script>
+'use strict';
+const API = 'https://jsonblob.com/api/jsonBlob';
+const POLL_MS = 5000;
+let me = '', blobId = '', pollTimer = null, lastCount = -1, okSeen = false;
+
+const $ = id => document.getElementById(id);
+const setDot = cls => { const d = $('dot'); d.className = 'dot' + (cls ? ' ' + cls : ''); };
+const setStatus = (ok, text) => { $('statusText').textContent = text; setDot(ok ? 'ok' : 'bad'); if (ok) okSeen = true; };
+const toast = t => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, 3500); };
+
+function withTimeout(ms){
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  return { signal: c.signal, done: () => clearTimeout(t) };
+}
+
+async function createBlob(){
+  const w = withTimeout(8000);
+  try{
+    const r = await fetch(API, {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body: JSON.stringify({v:1, messages:[]}),
+      signal: w.signal
+    });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const loc = r.headers.get('Location');
+    if(!loc) throw new Error('noLocation');
+    return loc.replace(/\/+$/,'').split('/').pop();
+  } finally { w.done(); }
+}
+
+async function loadBlob(id){
+  const w = withTimeout(8000);
+  try{
+    const r = await fetch(API + '/' + id, {headers:{'Accept':'application/json'}, signal:w.signal});
+    if(r.status === 404) throw new Error('notfound');
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    if(!d || !Array.isArray(d.messages)) throw new Error('bad');
+    return d;
+  } finally { w.done(); }
+}
+
+async function saveBlob(id, data){
+  const w = withTimeout(8000);
+  try{
+    const r = await fetch(API + '/' + id, {
+      method:'PUT',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body: JSON.stringify(data), signal:w.signal
+    });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+  } finally { w.done(); }
+}
+
+function render(messages, scroll){
+  const box = $('msgs');
+  box.textContent = '';
+  for(const m of messages){
+    const b = document.createElement('div');
+    b.className = 'bubble' + (m.n === me ? ' own' : '');
+    const who = document.createElement('div');
+    who.className = 'who'; who.textContent = (m.n === me ? 'Ты' : m.n) || '?';
+    const txt = document.createElement('div');
+    txt.textContent = String(m.x);
+    const time = document.createElement('div');
+    time.className = 'time';
+    const d = new Date(m.t);
+    time.textContent = d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
+    b.append(who, txt, time);
+    box.appendChild(b);
+  }
+  lastCount = messages.length;
+  if(scroll) window.scrollTo({top: document.body.scrollHeight, behavior:'smooth'});
+}
+
+function startPolling(){
+  if(pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try{
+      const d = await loadBlob(blobId);
+      setStatus(true, 'сеть подключена');
+      if(d.messages.length !== lastCount) render(d.messages, d.messages.length > lastCount);
+    }catch(e){
+      setStatus(false, 'нет сети — повтор через ' + POLL_MS/1000 + ' с');
+    }
+  }, POLL_MS);
+}
+
+async function enterChat(id){
+  try{
+    await loadBlob(id);
+  }catch(e){
+    const msg = $('joinMsg');
+    msg.className = 'msg bad';
+    msg.textContent = e.message === 'notfound'
+      ? 'Эфир с таким кодом не найден. Проверь код и попробуй снова.'
+      : 'Не удалось открыть эфир: сеть недоступна. Попробуй ещё раз.';
+    return;
+  }
+  blobId = id;
+  localStorage.setItem('orbita_blob', id);
+  localStorage.setItem('orbita_nick', me);
+  $('join').hidden = true;
+  $('chat').hidden = false;
+  $('chatCode').textContent = id;
+  history.replaceState(null, '', location.pathname + '?c=' + id);
+  setStatus(true, 'сеть подключена');
+  startPolling();
+}
+
+$('createBtn').addEventListener('click', async () => {
+  const msg = $('joinMsg');
+  me = $('nick').value.trim();
+  if(!me){ msg.className='msg bad'; msg.textContent='Сначала напиши имя.'; return; }
+  msg.className='msg ok'; msg.textContent='Создаю эфир…';
+  try{
+    const id = await createBlob();
+    await enterChat(id);
+  }catch(e){
+    msg.className='msg bad';
+    msg.textContent='Не получилось создать эфир. Проверь интернет (без VPN) и попробуй снова.';
+  }
+});
+
+$('joinBtn').addEventListener('click', async () => {
+  const msg = $('joinMsg');
+  me = $('nick').value.trim();
+  const code = $('code').value.replace(/\D/g,'');
+  if(!me){ msg.className='msg bad'; msg.textContent='Сначала напиши имя.'; return; }
+  if(!code){ msg.className='msg bad'; msg.textContent='Впиши код эфира от друга.'; return; }
+  await enterChat(code);
+});
+
+$('sendForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const text = $('text').value.trim();
+  if(!text || !blobId) return;
+  $('text').value = '';
+  try{
+    const data = await loadBlob(blobId);
+    data.messages.push({n:me, t:Date.now(), x:text});
+    await saveBlob(blobId, data);
+    setStatus(true, 'сеть подключена');
+    render(data.messages, true);
+  }catch(e){
+    toast('Не отправилось. Проверь сеть — и повтори.');
+  }
+});
+
+$('copyBtn').addEventListener('click', async () => {
+  const link = location.origin + location.pathname + '?c=' + blobId;
+  try{
+    await navigator.clipboard.writeText(link);
+    toast('Ссылка скопирована — отправь другу');
+  }catch(e){
+    const ta = document.createElement('textarea');
+    ta.value = link; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+    toast('Ссылка скопирована — отправь другу');
+  }
+});
+
+(function init(){
+  const saved = localStorage.getItem('orbita_blob');
+  const savedNick = localStorage.getItem('orbita_nick');
+  if(savedNick) $('nick').value = savedNick;
+  const p = new URLSearchParams(location.search);
+  const c = (p.get('c') || '').replace(/\D/g,'');
+  if(c) $('code').value = c;
+  if(c && savedNick) enterChat(c).then(() => {});
+  else if(saved && savedNick){ me = savedNick; enterChat(saved).then(() => {}); }
+  else setStatus(false, 'нет сети');
+})();
+</script>
+</body>
+</html>
