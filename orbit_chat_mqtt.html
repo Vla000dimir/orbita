@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ОРБИТА — чат группы</title>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+:root{--bg:#05070f;--panel:rgba(16,20,38,.72);--line:rgba(120,140,255,.28);
+--neon:#4cc9f0;--neon2:#b388ff;--gold:#ffd166;--txt:#e8ecff;--dim:#9aa6d0;}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  min-height:100vh;background:var(--bg);color:var(--txt);
+  font-family:"PT Sans",Arial,sans-serif;font-size:17px;line-height:1.5;
+  overflow-x:hidden;
+}
+.bg-stars{position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, rgba(255,255,255,.7), transparent),
+    radial-gradient(1px 1px at 78% 14%, rgba(255,255,255,.5), transparent),
+    radial-gradient(1.5px 1.5px at 34% 64%, rgba(180,200,255,.6), transparent),
+    radial-gradient(1px 1px at 62% 82%, rgba(255,255,255,.4), transparent),
+    radial-gradient(1px 1px at 88% 46%, rgba(200,180,255,.5), transparent),
+    radial-gradient(1.5px 1.5px at 8% 78%, rgba(255,255,255,.35), transparent),
+    radial-gradient(1px 1px at 46% 8%, rgba(255,255,255,.45), transparent),
+    radial-gradient(1px 1px at 26% 40%, rgba(255,255,255,.35), transparent);
+}
+.bg-grid{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+  background-image:
+    linear-gradient(rgba(90,120,255,.35) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(90,120,255,.35) 1px, transparent 1px);
+  background-size:44px 44px;
+  mask-image:linear-gradient(180deg, rgba(0,0,0,.9), rgba(0,0,0,.25));
+  -webkit-mask-image:linear-gradient(180deg, rgba(0,0,0,.9), rgba(0,0,0,.25));
+}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+header.top{display:flex;align-items:center;gap:12px;padding:16px 0 8px}
+.logo{width:44px;height:44px;flex:0 0 auto}
+.brand{font-size:24px;letter-spacing:4px;font-weight:bold;
+  background:linear-gradient(90deg,var(--neon),var(--neon2));
+  -webkit-background-clip:text;background-clip:text;color:transparent;}
+.badge{margin-left:auto;font-size:13px;padding:4px 12px;border-radius:20px;
+  border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.badge.online{color:#7cf2a8;border-color:rgba(124,242,168,.4)}
+.badge.offline{color:#ff9a8a;border-color:rgba(255,154,138,.4)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+  padding:18px;margin:14px 0;backdrop-filter:blur(6px)}
+.panel h2{margin:0 0 12px;font-size:19px;color:#fff}
+.hint{color:var(--dim);font-size:14px;margin:6px 0}
+button{font-family:inherit;font-size:16px;cursor:pointer;border-radius:12px;
+  padding:10px 18px;border:1px solid var(--line);background:rgba(76,201,240,.12);
+  color:var(--txt);transition:background .2s,transform .1s}
+button:hover{background:rgba(76,201,240,.22)}
+button:active{transform:scale(.97)}
+button:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
+button.primary{background:linear-gradient(90deg,rgba(76,201,240,.35),rgba(179,136,255,.35));
+  border-color:rgba(179,136,255,.5);font-weight:bold}
+input,select{font-family:inherit;font-size:16px;color:var(--txt);
+  background:rgba(10,14,30,.8);border:1px solid var(--line);border-radius:12px;
+  padding:10px 14px;width:100%}
+input:focus,select:focus{outline:2px solid var(--neon);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 140px}
+.groups{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{padding:8px 16px;border-radius:20px;border:1px solid var(--line);
+  background:transparent;color:var(--dim);font-size:15px}
+.chip.active{background:rgba(76,201,240,.25);color:#fff;border-color:var(--neon)}
+.messages{margin:14px 0;display:flex;flex-direction:column;gap:10px}
+.msg{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:10px 14px;max-width:88%}
+.msg.mine{align-self:flex-end;background:rgba(76,201,240,.16)}
+.msg .who{font-size:13px;color:var(--neon);margin-bottom:2px}
+.msg .who.me{color:var(--gold)}
+.msg .when{font-size:12px;color:var(--dim);margin-top:4px}
+.msg .sys{color:var(--dim);font-style:italic}
+.composer{position:sticky;bottom:12px;display:flex;gap:10px;margin:14px 0 20px}
+.composer input{flex:1}
+.composer button{flex:0 0 auto}
+.empty{color:var(--dim);text-align:center;padding:30px 10px}
+.hidden{display:none!important}
+.add-row{display:flex;gap:8px;margin-top:10px}
+.add-row input{flex:1}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="bg-stars"></div>
+<div class="bg-grid"></div>
+<div class="wrap">
+  <header class="top">
+    <svg class="logo" viewBox="0 0 44 44" aria-hidden="true">
+      <circle cx="22" cy="22" r="6" fill="#4cc9f0"/>
+      <ellipse cx="22" cy="22" rx="19" ry="8" fill="none" stroke="#b388ff" stroke-width="2" transform="rotate(-20 22 22)"/>
+      <circle cx="36" cy="15" r="2.5" fill="#ffd166"/>
+    </svg>
+    <div class="brand">ОРБИТА</div>
+    <div class="badge offline" id="net">нет сети</div>
+  </header>
+
+  <section class="panel" id="gate">
+    <h2>Вход</h2>
+    <p class="hint">Придумай имя — его будут видеть в эфире.</p>
+    <div class="row">
+      <input id="nick" maxlength="24" placeholder="Твоё имя" autocomplete="off">
+      <button class="primary" id="enter">Войти</button>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="main">
+    <h2>Каналы связи</h2>
+    <div class="groups" id="groups"></div>
+    <div class="add-row">
+      <input id="newgroup" maxlength="20" placeholder="Новый канал, например «Друзья»">
+      <button id="addgroup">Создать</button>
+    </div>
+    <p class="hint">Чтобы попасть на один канал, у всех участников его название должно совпадать.</p>
+  </section>
+
+  <section class="panel hidden" id="chatpanel">
+    <h2 id="chatname">Общий эфир</h2>
+    <div class="messages" id="messages"><div class="empty">Сообщений пока нет — напиши первым!</div></div>
+  </section>
+  <div class="composer hidden" id="composer">
+    <input id="text" maxlength="500" placeholder="Сообщение…" autocomplete="off">
+    <button class="primary" id="send">Отправить</button>
+  </div>
+</div>
+
+<script>
+(function(){
+var ROOT='orbita-vla000dimir';
+var URL='wss://broker.emqx.io:8084/mqtt';
+var nick='', client=null, cur='Общий эфир', msgs={};
+var $=function(id){return document.getElementById(id)};
+
+function topic(g){return ROOT+'/'+encodeURIComponent(g)}
+
+function load(){try{msgs=JSON.parse(localStorage.getItem('orbita_msgs')||'{}')}catch(e){msgs={}}}
+function save(){try{localStorage.setItem('orbita_msgs',JSON.stringify(msgs))}catch(e){}}
+function store(g,m){if(!msgs[g])msgs[g]=[];msgs[g].push(m);if(msgs[g].length>200)msgs[g]=msgs[g].slice(-200);save()}
+
+function nowStr(){var d=new Date();function z(n){return n<10?'0'+n:n}
+ return z(d.getHours())+':'+z(d.getMinutes())}
+
+function render(){
+ var box=$('messages');box.innerHTML='';
+ var list=msgs[cur]||[];
+ if(!list.length){box.innerHTML='<div class="empty">Сообщений пока нет — напиши первым!</div>';return}
+ list.forEach(function(m){
+  var d=document.createElement('div');d.className='msg'+(m.a===nick?' mine':'');
+  var w=document.createElement('div');
+  if(m.s){w.className='who sys';w.textContent=m.t}
+  else{w.className='who'+(m.a===nick?' me':'');w.textContent=m.a}
+  var b=document.createElement('div');b.textContent=m.t;
+  var t=document.createElement('div');t.className='when';t.textContent=m.d||'';
+  d.appendChild(w);d.appendChild(b);d.appendChild(t);box.appendChild(d);
+ });
+ box.scrollTop=box.scrollHeight;
+}
+
+function drawGroups(){
+ var box=$('groups');box.innerHTML='';
+ var gs=JSON.parse(localStorage.getItem('orbita_groups')||'["Общий эфир"]');
+ gs.forEach(function(g){
+  var b=document.createElement('button');b.className='chip'+(g===cur?' active':'');
+  b.textContent=g;
+  b.onclick=function(){cur=g;drawGroups();$('chatname').textContent=g;render()};
+  box.appendChild(b);
+ });
+}
+
+function sys(g,text){store(g,{a:'',s:1,t:text,d:nowStr()});if(g===cur)render()}
+
+function connect(){
+ if(client)return;
+ setNet(false);
+ client=mqtt.connect(URL,{clientId:'orbita_'+Math.random().toString(16).slice(2,10),clean:true,reconnectPeriod:3000});
+ client.on('connect',function(){
+  setNet(true);
+  client.subscribe(ROOT+'/+/msg',{qos:0});
+  sys(cur,'Ты подключился к каналу «'+cur+'»');
+ });
+ client.on('reconnect',function(){setNet(false)});
+ client.on('close',function(){setNet(false)});
+ client.on('error',function(){setNet(false)});
+ client.on('message',function(top,payload){
+  var parts=top.split('/');if(parts.length!==3||parts[0]!==ROOT)return;
+  var g=decodeURIComponent(parts[1]);if(parts[2]!=='msg')return;
+  try{
+   var m=JSON.parse(payload.toString());
+   if(!m||!m.a||!m.t)return;
+   if(m.a===nick)return;
+   store(g,{a:m.a,t:m.t,d:m.d||''});
+   if(g===cur)render();
+  }catch(e){}
+ });
+}
+
+function setNet(ok){
+ var b=$('net');
+ b.className='badge '+(ok?'online':'offline');
+ b.textContent=ok?'сеть подключена':'нет сети';
+}
+
+function send(){
+ var el=$('text'),t=el.value.trim();
+ if(!t||!client)return;
+ var m={a:nick,t:t,d:nowStr()};
+ client.publish(ROOT+'/'+encodeURIComponent(cur)+'/msg',JSON.stringify(m));
+ store(cur,m);el.value='';render();
+}
+
+$('enter').onclick=function(){
+ var v=$('nick').value.trim();if(!v){$('nick').focus();return}
+ nick=v;localStorage.setItem('orbita_nick',nick);
+ $('gate').classList.add('hidden');
+ $('main').classList.remove('hidden');
+ $('chatpanel').classList.remove('hidden');
+ $('composer').classList.remove('hidden');
+ drawGroups();render();connect();
+};
+$('nick').addEventListener('keydown',function(e){if(e.key==='Enter')$('enter').click()});
+$('send').onclick=send;
+$('text').addEventListener('keydown',function(e){if(e.key==='Enter')send()});
+$('addgroup').onclick=function(){
+ var v=$('newgroup').value.trim();if(!v)return;
+ var gs=JSON.parse(localStorage.getItem('orbita_groups')||'["Общий эфир"]');
+ if(gs.indexOf(v)===-1){gs.push(v);localStorage.setItem('orbita_groups',JSON.stringify(gs))}
+ $('newgroup').value='';drawGroups();
+};
+
+var saved=localStorage.getItem('orbita_nick');
+if(saved){$('nick').value=saved}
+load();
+})();
+</script>
+</body>
+</html>
