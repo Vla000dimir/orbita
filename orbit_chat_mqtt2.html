@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ОРБИТА — чат</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: system-ui, sans-serif;
+    background:#05081a;
+    background-image: radial-gradient(1px 1px at 20% 30%, #fff8 50%, transparent),
+      radial-gradient(1px 1px at 70% 15%, #fff6 50%, transparent),
+      radial-gradient(1px 1px at 40% 70%, #fff5 50%, transparent),
+      radial-gradient(1.5px 1.5px at 85% 55%, #ffe9a85f 50%, transparent),
+      radial-gradient(1px 1px at 10% 85%, #fff5 50%, transparent),
+      linear-gradient(#0a1030, #05081a);
+    color:#eaf2ff; min-height:100vh; padding:14px;
+  }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  h1 { font-size:26px; letter-spacing:3px;
+       background:linear-gradient(90deg,#7dd8ff,#c98bff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #net { padding:6px 12px; border-radius:20px; font-size:13px; border:1px solid; }
+  .net-off { color:#ff9d9d; border-color:#ff9d9d; }
+  .net-on { color:#9dffb0; border-color:#9dffb0; }
+  .card { background:#0c1440aa; border:1px solid #3a56d655; border-radius:16px; padding:16px; margin-bottom:14px; }
+  .channels { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .ch { padding:8px 14px; border-radius:20px; border:1px solid #3a56d6; background:transparent; color:#eaf2ff; font-size:14px; }
+  .ch.active { background:#1f8fe0; border-color:#1f8fe0; font-weight:bold; }
+  .row { display:flex; gap:8px; }
+  input[type=text] { flex:1; padding:10px 12px; border-radius:12px; border:1px solid #3a56d6aa;
+      background:#0a103a; color:#eaf2ff; font-size:15px; }
+  button.go { padding:10px 16px; border-radius:12px; border:none; background:#1f8fe0; color:#fff; font-size:15px; font-weight:bold; }
+  button.send { padding:10px 20px; border-radius:12px; border:none;
+      background:linear-gradient(90deg,#1f8fe0,#a95cff); color:#fff; font-size:15px; font-weight:bold; }
+  .hint { font-size:13px; color:#9db4e8; margin-top:8px; }
+  #log { height:52vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:78%; padding:10px 14px; border-radius:14px; background:#16307d; align-self:flex-start; }
+  .msg.mine { background:linear-gradient(135deg,#1f8fe0,#7a4de0); align-self:flex-end; }
+  .msg .who { font-size:13px; color:#9fd0ff; margin-bottom:2px; }
+  .msg.mine .who { color:#d8e8ff; }
+  .msg .time { font-size:11px; color:#9db4e8; margin-top:4px; text-align:right; }
+  .sys { align-self:center; font-size:12px; color:#7d90c8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🪐 ОРБИТА</h1>
+  <div id="net" class="net-off">нет сети</div>
+</header>
+
+<div class="card">
+  <div style="font-weight:bold; margin-bottom:10px;">Каналы связи</div>
+  <div class="channels" id="chlist"></div>
+  <div class="row">
+    <input type="text" id="newch" placeholder="Новый канал, например «Друзья»">
+    <button class="go" id="mkch">Создать</button>
+  </div>
+  <div class="hint">Чтобы попасть на один канал, у всех участников его название должно совпадать.</div>
+</div>
+
+<div class="card" style="flex:1;">
+  <div style="font-weight:bold; margin-bottom:10px;" id="chname">Общий эфир</div>
+  <div id="log"></div>
+</div>
+
+<div class="row">
+  <input type="text" id="text" placeholder="Сообщение...">
+  <button class="send" id="send">Отправить</button>
+</div>
+
+<script>
+const BROKERS = [
+  "wss://broker.emqx.io:8084/mqtt",
+  "wss://broker.hivemq.com:8884/mqtt",
+  "wss://test.mosquitto.org:8081/mqtt"
+];
+let client=null, brokerIdx=-1, connected=false;
+let channels=["Общий эфир"], channel="Общий эфир";
+let myName="";
+
+function setNet(on, txt){
+  connected=on;
+  const el=document.getElementById("net");
+  el.className=on?"net-on":"net-off";
+  el.textContent=txt||(on?"сеть подключена":"нет сети");
+}
+
+function topic(ch){ return "orbita2026/" + ch.toLowerCase().replace(/[^a-zа-яё0-9]+/gi,"-"); }
+
+function connect(i){
+  if(i>=BROKERS.length){ setNet(false,"нет сети"); setTimeout(()=>connect(0),5000); return; }
+  brokerIdx=i;
+  try{
+    client=mqtt.connect(BROKERS[i],{keepalive:30,reconnectPeriod:0,connectTimeout:8000});
+  }catch(e){ connect(i+1); return; }
+  client.on("connect",()=>{
+    setNet(true,"сеть подключена");
+    client.subscribe(topic(channel));
+  });
+  client.on("message",(t,payload)=>{
+    try{
+      const m=JSON.parse(payload.toString());
+      addMsg(m.name,m.text,m.ts,false);
+    }catch(e){}
+  });
+  client.on("error",()=>{ try{client.end(true);}catch(e){} connect(i+1); });
+  client.on("close",()=>{ if(connected){ setNet(false,"нет сети"); setTimeout(()=>connect(brokerIdx),4000); } });
+}
+
+function joinChannel(ch){
+  if(client && connected){ try{ client.unsubscribe(topic(channel)); }catch(e){} }
+  channel=ch;
+  localStorage.setItem("orbita_channels",JSON.stringify(channels));
+  localStorage.setItem("orbita_ch",ch);
+  document.getElementById("chname").textContent=ch;
+  renderChannels();
+  renderLog();
+  if(client && connected){ client.subscribe(topic(channel)); }
+}
+
+function renderChannels(){
+  const box=document.getElementById("chlist");
+  box.innerHTML="";
+  channels.forEach(c=>{
+    const b=document.createElement("button");
+    b.className="ch"+(c===channel?" active":"");
+    b.textContent=c;
+    b.onclick=()=>joinChannel(c);
+    box.appendChild(b);
+  });
+}
+
+function histKey(ch){ return "orbita_hist_"+ch; }
+function loadHist(ch){ try{ return JSON.parse(localStorage.getItem(histKey(ch))||"[]"); }catch(e){ return []; } }
+function saveHist(ch,arr){
+  while(arr.length>200) arr.shift();
+  localStorage.setItem(histKey(ch),JSON.stringify(arr));
+}
+
+function addMsg(name,text,ts,mine){
+  if(!text) return;
+  const log=document.getElementById("log");
+  const d=document.createElement("div");
+  const t=ts?new Date(ts):new Date();
+  const hh=String(t.getHours()).padStart(2,"0"), mm=String(t.getMinutes()).padStart(2,"0");
+  d.className="msg"+(mine?" mine":"");
+  d.innerHTML='<div class="who">'+esc(name)+'</div><div>'+esc(text)+'</div><div class="time">'+hh+':'+mm+'</div>';
+  log.appendChild(d);
+  log.scrollTop=log.scrollHeight;
+  const hist=loadHist(channel);
+  hist.push({n:name,t:text,ts:ts||Date.now(),me:mine});
+  saveHist(channel,hist);
+}
+
+function esc(s){ const d=document.createElement("div"); d.textContent=String(s); return d.innerHTML; }
+
+function renderLog(){
+  const log=document.getElementById("log");
+  log.innerHTML="";
+  const hist=loadHist(channel);
+  if(!hist.length){ const d=document.createElement("div"); d.className="sys"; d.textContent="эфир пуст — напиши первым"; log.appendChild(d); }
+  hist.forEach(m=>{
+    const d=document.createElement("div");
+    const t=new Date(m.ts);
+    const hh=String(t.getHours()).padStart(2,"0"), mm=String(t.getMinutes()).padStart(2,"0");
+    d.className="msg"+(m.me?" mine":"");
+    d.innerHTML='<div class="who">'+esc(m.n)+'</div><div>'+esc(m.t)+'</div><div class="time">'+hh+':'+mm+'</div>';
+    log.appendChild(d);
+  });
+  log.scrollTop=log.scrollHeight;
+}
+
+document.getElementById("mkch").onclick=()=>{
+  const inp=document.getElementById("newch");
+  const v=inp.value.trim();
+  if(!v||channels.includes(v)) return;
+  channels.push(v);
+  inp.value="";
+  joinChannel(v);
+};
+document.getElementById("newch").addEventListener("keydown",e=>{ if(e.key==="Enter") document.getElementById("mkch").click(); });
+
+function sendMsg(){
+  const inp=document.getElementById("text");
+  const text=inp.value.trim();
+  if(!text||!myName) return;
+  const m={name:myName,text:text,ts:Date.now()};
+  if(connected&&client){ try{ client.publish(topic(channel),JSON.stringify(m)); }catch(e){} }
+  addMsg(m.name,m.text,m.ts,true);
+  inp.value="";
+}
+document.getElementById("send").onclick=sendMsg;
+document.getElementById("text").addEventListener("keydown",e=>{ if(e.key==="Enter") sendMsg(); });
+
+function boot(){
+  myName=localStorage.getItem("orbita_name");
+  if(!myName){
+    myName=prompt("Как тебя называть в эфире?")||"Гость";
+    localStorage.setItem("orbita_name",myName);
+  }
+  try{ const s=JSON.parse(localStorage.getItem("orbita_channels")||"null"); if(Array.isArray(s)&&s.length) channels=s; }catch(e){}
+  const saved=localStorage.getItem("orbita_ch");
+  if(saved&&channels.includes(saved)) channel=saved;
+  renderChannels(); renderLog();
+  connect(0);
+}
+boot();
+</script>
+</body>
+</html>
