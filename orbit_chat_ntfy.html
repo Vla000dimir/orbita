@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ОРБИТА — чат</title>
+<style>
+  :root{
+    --bg:#070b1e; --panel:rgba(20,34,80,.55); --line:rgba(90,160,255,.35);
+    --cyan:#39d0ff; --cyan2:#6ee7ff; --text:#eaf6ff; --dim:#9db8e8;
+    --ok:#3ddc84; --warn:#ff5d5d;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"PT Sans", Arial, sans-serif; color:var(--text);
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(64,120,255,.25), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(255,90,200,.12), transparent 60%),
+      var(--bg);
+    min-height:100dvh; display:flex; flex-direction:column;
+  }
+  .grid-bg{position:fixed; inset:0; z-index:-1; opacity:.25;
+    background-image:linear-gradient(rgba(90,160,255,.14) 1px, transparent 1px),
+                     linear-gradient(90deg, rgba(90,160,255,.14) 1px, transparent 1px);
+    background-size:44px 44px;}
+  header{display:flex; align-items:center; gap:10px; padding:12px 14px;}
+  .logo{display:flex; align-items:center; gap:10px;}
+  .logo svg{width:34px; height:34px}
+  .logo .t{font-size:24px; font-weight:700; letter-spacing:3px; color:var(--cyan2);
+    text-shadow:0 0 12px rgba(57,208,255,.55)}
+  .chip{margin-left:auto; font-size:13px; padding:6px 12px; border-radius:999px;
+    border:1px solid var(--line); color:var(--dim); white-space:nowrap}
+  .chip.on{border-color:rgba(61,220,132,.6); color:var(--ok); text-shadow:0 0 8px rgba(61,220,132,.5)}
+  main{flex:1; width:100%; max-width:860px; margin:0 auto; padding:0 12px 16px; display:flex; flex-direction:column; gap:12px}
+  .panel{border:1px solid var(--line); background:var(--panel); border-radius:16px;
+    padding:14px; backdrop-filter:blur(6px); box-shadow:0 0 24px rgba(40,90,220,.15)}
+  h2{font-size:18px; margin-bottom:10px; letter-spacing:.5px}
+  .hint{font-size:13px; color:var(--dim); margin-top:8px; line-height:1.45}
+  button{font:inherit; cursor:pointer; border-radius:12px; border:1px solid var(--line);
+    background:rgba(57,208,255,.12); color:var(--text); padding:10px 16px; transition:.15s}
+  button:hover,button:focus-visible{background:rgba(57,208,255,.25); outline:2px solid rgba(57,208,255,.5); outline-offset:2px}
+  button.primary{background:linear-gradient(180deg, rgba(57,208,255,.35), rgba(57,120,255,.3)); font-weight:700}
+  input{font:inherit; color:var(--text); background:rgba(8,16,44,.7); border:1px solid var(--line);
+    border-radius:12px; padding:11px 14px; width:100%}
+  input:focus-visible{outline:2px solid rgba(57,208,255,.5)}
+  .row{display:flex; gap:8px}
+  .row input{flex:1; min-width:0}
+  /* экран входа */
+  #login{max-width:420px; margin:auto; width:100%; align-self:center; margin-top:12vh}
+  .field{display:flex; flex-direction:column; gap:8px; margin-bottom:12px}
+  .field label{font-size:14px; color:var(--dim)}
+  /* каналы */
+  .chips{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px}
+  .chips button.sel{background:rgba(57,208,255,.4); border-color:var(--cyan); font-weight:700}
+  /* чат */
+  .chat{min-height:300px; max-height:52dvh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:4px 2px}
+  .msg{max-width:78%; padding:10px 13px; border-radius:14px; line-height:1.4; word-break:break-word;
+    border:1px solid var(--line); background:rgba(16,30,70,.6); align-self:flex-start}
+  .msg .who{font-size:12px; color:var(--cyan2); margin-bottom:3px}
+  .msg .tm{font-size:11px; color:var(--dim); margin-top:4px}
+  .msg.mine{align-self:flex-end; background:linear-gradient(180deg, rgba(57,208,255,.3), rgba(57,120,255,.28))}
+  .msg.mine .who{color:#d6f3ff}
+  .note{font-size:13px; color:var(--dim); text-align:center; padding:10px}
+  .composer{display:flex; gap:8px; margin-top:12px}
+  .composer input{flex:1; min-width:0}
+  @media (min-width:700px){ .chat{max-height:58dvh} }
+</style>
+</head>
+<body>
+<div class="grid-bg" aria-hidden="true"></div>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <defs><radialGradient id="pg"><stop offset="0" stop-color="#39d0ff"/><stop offset="1" stop-color="#2b4bd6"/></radialGradient></defs>
+      <circle cx="24" cy="24" r="12" fill="url(#pg)"/>
+      <ellipse cx="24" cy="24" rx="21" ry="7" fill="none" stroke="#ff7ad9" stroke-width="2.6" transform="rotate(-18 24 24)"/>
+    </svg>
+    <span class="t">ОРБИТА</span>
+  </div>
+  <span class="chip" id="net">нет сети</span>
+</header>
+
+<main>
+  <section class="panel" id="login">
+    <h2>Вход на орбиту</h2>
+    <div class="field">
+      <label for="name">Ваше имя (его увидят другие)</label>
+      <input id="name" placeholder="Например: Стас" maxlength="24" autocomplete="off">
+    </div>
+    <button class="primary" id="enter">Войти</button>
+    <p class="hint">Имя запомнится на этом телефоне. В следующий раз вход будет сразу.</p>
+  </section>
+
+  <section class="panel" id="app" hidden>
+    <h2>Каналы связи</h2>
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <input id="newch" placeholder="Новый канал, например «Друзья»" maxlength="24" autocomplete="off">
+      <button id="addch">Создать</button>
+    </div>
+    <p class="hint">Чтобы попасть на один канал, у всех участников его название должно совпадать.</p>
+  </section>
+
+  <section class="panel" id="chatbox" hidden>
+    <h2 id="chTitle">Общий эфир</h2>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <div class="composer">
+      <input id="text" placeholder="Сообщение…" maxlength="500" autocomplete="off">
+      <button class="primary" id="send">Отправить</button>
+    </div>
+    <p class="hint" id="joinNote">Сообщения летят через открытый эфир. Не пишите сюда пароли и личные данные.</p>
+  </section>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var PREFIX = 'orbita-7fkq3v9';
+  var $ = function(id){ return document.getElementById(id); };
+  var myName = localStorage.getItem('orbita_name') || '';
+  var myId = localStorage.getItem('orbita_id') || Math.random().toString(36).slice(2,10);
+  localStorage.setItem('orbita_id', myId);
+  var channels = ['Общий эфир'];
+  try { channels = JSON.parse(localStorage.getItem('orbita_chans')) || channels; } catch(e){}
+  var curChannel = localStorage.getItem('orbita_cur') || channels[0];
+  if (channels.indexOf(curChannel) < 0) curChannel = channels[0];
+  var es = null, pollTimer = null, curTopic = '', seen = {}, seenOrder = [];
+
+  function hash(s){
+    var h = 5381, i;
+    for (i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; }
+    return h.toString(36);
+  }
+  function topic(ch){ return PREFIX + '-' + hash('орбита/' + ch.toLowerCase()); }
+
+  function setNet(ok){
+    var c = $('net');
+    c.textContent = ok ? 'сеть подключена' : 'нет сети';
+    c.classList.toggle('on', !!ok);
+  }
+
+  /* ---------- сообщения ---------- */
+  function loadMsgs(t){ try { return JSON.parse(localStorage.getItem('orbita_m_' + t)) || []; } catch(e){ return []; } }
+  function saveMsgs(t, arr){ while (arr.length > 200) arr.shift(); localStorage.setItem('orbita_m_' + t, JSON.stringify(arr)); }
+  function renderAll(){
+    var box = $('chat');
+    box.innerHTML = '';
+    var arr = loadMsgs(curTopic);
+    if (!arr.length) {
+      var n = document.createElement('div');
+      n.className = 'note';
+      n.textContent = 'Эфир пуст. Напишите первое сообщение!';
+      box.appendChild(n);
+    }
+    arr.forEach(function(m){ addBubble(m, false); });
+    box.scrollTop = box.scrollHeight;
+  }
+  function addBubble(m, scroll){
+    if (seen[m.id]) return;
+    seen[m.id] = true; seenOrder.push(m.id);
+    if (seenOrder.length > 1200) { delete seen[seenOrder.shift()]; }
+    var box = $('chat');
+    var note = box.querySelector('.note'); if (note) note.remove();
+    var d = document.createElement('div');
+    d.className = 'msg' + (m.mine ? ' mine' : '');
+    var who = document.createElement('div'); who.className = 'who'; who.textContent = m.who;
+    var tx = document.createElement('div'); tx.textContent = m.text;
+    var tm = document.createElement('div'); tm.className = 'tm';
+    var dt = m.t ? new Date(m.t) : new Date();
+    tm.textContent = ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2);
+    d.appendChild(who); d.appendChild(tx); d.appendChild(tm);
+    box.appendChild(d);
+    if (scroll !== false) box.scrollTop = box.scrollHeight;
+  }
+  function handle(jsonLine){
+    var msg;
+    try { msg = JSON.parse(jsonLine); } catch(e){ return; }
+    if (!msg || !msg.message || (msg.event && msg.event !== 'message')) return;
+    if (msg.topic !== curTopic) return;
+    var who = msg.title || 'Неизвестный';
+    var parts = who.split('::');
+    var mine = parts.length === 2 && parts[1] === myId;
+    var m = { id: msg.id || ('t' + msg.time + who + msg.message), who: parts[0] || 'Неизвестный',
+              text: msg.message, t: (msg.time || Math.floor(Date.now()/1000)) * 1000, mine: mine };
+    var arr = loadMsgs(curTopic);
+    arr.push(m);
+    saveMsgs(curTopic, arr);
+    if (curTopic === topic(curChannel)) addBubble(m, true);
+  }
+
+  /* ---------- связь ---------- */
+  function disconnect(){
+    if (es) { try { es.close(); } catch(e){} es = null; }
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  }
+  function connect(t){
+    disconnect();
+    curTopic = t;
+    seen = {}; seenOrder = [];
+    setNet(false);
+    trySSE(t, 0);
+  }
+  function trySSE(t, attempt){
+    if (curTopic !== t) return;
+    var opened = false;
+    try {
+      es = new EventSource('https://ntfy.sh/' + t + '/sse');
+    } catch(e) { startPoll(t); return; }
+    es.onopen = function(){ if (curTopic !== t) { return; } opened = true; setNet(true); if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } };
+    es.onmessage = function(ev){ if (curTopic === t) { handle(ev.data); } };
+    es.onerror = function(){
+      if (curTopic !== t) return;
+      if (!opened) {
+        es.close(); es = null;
+        if (attempt >= 1) { startPoll(t); } else { setTimeout(function(){ trySSE(t, attempt + 1); }, 1500); }
+      } else { setNet(false); } /* EventSource сам переподключится */
+    };
+    /* если SSE не открылся за 4 секунды — переходим на опрос */
+    setTimeout(function(){ if (curTopic === t && !opened && !es) { startPoll(t); } }, 4000);
+  }
+  function startPoll(t){
+    if (curTopic !== t) return;
+    var since = Math.floor(Date.now()/1000) - 600;
+    var tick = function(){
+      if (curTopic !== t) return;
+      fetch('https://ntfy.sh/' + t + '/json?poll=1&since=' + since, {method:'GET'})
+        .then(function(r){ return r.text(); })
+        .then(function(txt){
+          if (curTopic !== t) return;
+          txt.split('\n').forEach(handle);
+          since = Math.floor(Date.now()/1000) - 2;
+          setNet(true);
+        })
+        .catch(function(){ if (curTopic === t) setNet(false); })
+        .then(function(){ pollTimer = setTimeout(tick, 4000); });
+    };
+    tick();
+  }
+
+  /* ---------- каналы ---------- */
+  function saveChannels(){ localStorage.setItem('orbita_chans', JSON.stringify(channels)); localStorage.setItem('orbita_cur', curChannel); }
+  function renderChips(){
+    var box = $('chips');
+    box.innerHTML = '';
+    channels.forEach(function(ch){
+      var b = document.createElement('button');
+      b.textContent = ch;
+      b.type = 'button';
+      if (ch === curChannel) b.className = 'sel';
+      b.onclick = function(){ selectChannel(ch); };
+      box.appendChild(b);
+    });
+  }
+  function selectChannel(ch){
+    curChannel = ch;
+    saveChannels(); renderChips();
+    $('chTitle').textContent = ch;
+    renderAll();
+    connect(topic(ch));
+  }
+
+  /* ---------- отправка ---------- */
+  function sendMsg(){
+    var input = $('text');
+    var text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    fetch('https://ntfy.sh/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: curTopic, title: myName + '::' + myId, message: text })
+    }).then(function(r){ if (!r.ok) { throw new Error('http ' + r.status); } setNet(true); })
+      .catch(function(){ setNet(false);
+        var d = document.createElement('div'); d.className = 'note';
+        d.textContent = 'Не удалось отправить: нет связи. Попробуйте ещё раз.';
+        $('chat').appendChild(d);
+      });
+  }
+
+  /* ---------- вход ---------- */
+  function enter(){
+    var v = $('name').value.trim();
+    if (!v) { $('name').focus(); return; }
+    myName = v;
+    localStorage.setItem('orbita_name', v);
+    $('login').hidden = true;
+    $('app').hidden = false;
+    $('chatbox').hidden = false;
+    renderChips();
+    $('chTitle').textContent = curChannel;
+    renderAll();
+    connect(topic(curChannel));
+  }
+
+  $('enter').onclick = enter;
+  $('name').addEventListener('keydown', function(e){ if (e.key === 'Enter') enter(); });
+  $('send').onclick = sendMsg;
+  $('text').addEventListener('keydown', function(e){ if (e.key === 'Enter') sendMsg(); });
+  $('addch').onclick = function(){
+    var v = $('newch').value.trim();
+    if (!v) return;
+    if (channels.indexOf(v) < 0) { channels.push(v); saveChannels(); }
+    $('newch').value = '';
+    selectChannel(v);
+  };
+  if (myName) { $('name').value = myName; }
+  window.addEventListener('beforeunload', disconnect);
+})();
+</script>
+</body>
+</html>
